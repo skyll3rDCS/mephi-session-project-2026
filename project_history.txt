@@ -1,0 +1,85 @@
+ip link show
+nmcli con show
+nmcli con mod "Wired connection 1" ipv4.addresses 192.168.1.100/24
+nmcli con mod "Wired connection 1" ipv4.gateway 192.168.1.1
+nmcli con mod "Wired connection 1" ipv4.dns "8.8.8.8"
+nmcli con mod "Wired connection 1" ipv4.method manual
+nmcli con up "Wired connection 1"
+hostnamectl set-hostname mephi-2026.domain.local
+ip addr show
+hostnamectl
+
+ip route show default
+ping -c 4 192.168.1.1
+ping -c 4 8.8.8.8
+ping -c 4 192.168.1.1 > /tmp/network_check.txt
+ping -c 4 8.8.8.8 >> /tmp/network_check.txt
+cat /tmp/network_check.txt
+
+dnf install -y nginx tcpdump libcap-ng-utils
+cd /tmp
+dnf download tcpdump
+ls -la tcpdump-*.rpm
+rpm -ivh tcpdump-*.rpm
+cp /tmp/tcpdump-*.rpm ~/tcpdump.rpm
+
+lsblk
+fdisk /dev/sdb << EOF
+n
+p
+1
+
+
+w
+EOF
+lsblk
+mkfs.ext4 -L MEPHI_DATA /dev/sdb1
+mkdir -p /data/mephi-web
+echo "LABEL=MEPHI_DATA /data/mephi-web ext4 defaults 0 2" >> /etc/fstab
+mount -a
+df -h /data/mephi-web
+cp /etc/fstab ~/fstab.txt
+
+systemctl enable --now nginx
+systemctl status nginx
+journalctl -u nginx --since "5 minutes ago" > /tmp/nginx_recent_logs.txt
+cat /tmp/nginx_recent_logs.txt
+cp /tmp/nginx_recent_logs.txt ~/
+
+useradd mephi-admin
+groupadd mephi-devs
+echo "P@ssw0rd2026" | passwd --stdin mephi-admin
+usermod -aG mephi-devs mephi-admin
+chown mephi-admin:mephi-devs /data/mephi-web
+chmod 2775 /data/mephi-web
+ls -ld /data/mephi-web
+id mephi-admin > ~/users_groups.txt
+getent group mephi-devs >> ~/users_groups.txt
+stat /data/mephi-web > ~/permissions.txt
+
+getenforce
+semanage fcontext -a -t httpd_sys_content_t "/data/mephi-web(/.*)?"
+restorecon -Rv /data/mephi-web
+ls -Z /data/mephi-web
+getenforce > ~/selinux_status.txt
+ls -Zd /data/mephi-web > ~/file_contexts.txt
+chmod u-s /usr/sbin/tcpdump
+setcap cap_net_raw,cap_net_admin+ep /usr/sbin/tcpdump
+getcap /usr/sbin/tcpdump
+getcap /usr/sbin/tcpdump > ~/tcpdump_capabilities.txt
+
+echo "root" > /etc/ssh/denied_users
+sed -i '1i auth required pam_listfile.so onerr=succeed item=user sense=deny file=/etc/ssh/denied_users' /etc/pam.d/sshd
+sed -i '1i auth required pam_listfile.so onerr=succeed item=user sense=deny file=/etc/ssh/denied_users' /etc/pam.d/login
+
+sed -i 's|root /usr/share/nginx/html;|root /data/mephi-web;|' /etc/nginx/nginx.conf
+nginx -t
+systemctl restart nginx
+
+su - mephi-admin -c 'echo "Hello from Student: M2551187" > /data/mephi-web/index.html'
+cp /data/mephi-web/index.html ~/
+curl http://localhost
+curl http://192.168.1.100
+curl -s http://192.168.1.100 > ~/curl_output.txt
+
+history > project_history.txt
